@@ -1746,7 +1746,11 @@ body.bar-moving, body.bar-moving * { cursor: grabbing !important; user-select: n
 /* La riga con il popup aperto diventa un contesto sopra le altre righe (le cui
    colonne fisse hanno z-index 10): senza questo il popup finiva sotto le righe
    seguenti e appariva tagliato. */
-.row.pop-open { z-index: 25; }
+/* Più specifica di .row.task:hover (z-index 2): altrimenti, passando col mouse,
+   il popup tornava sotto le righe seguenti e riemergeva di continuo. */
+.row.pop-open,
+.row.task.pop-open:hover,
+.row.person.pop-open:hover { z-index: 25; }
 
 /* ---------------- attività completate ---------------- */
 .done-check {
