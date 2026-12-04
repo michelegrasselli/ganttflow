@@ -24,6 +24,7 @@ e funziona anche completamente offline.
 - **Periodi nascosti**: nasconde un intervallo di date dal diagramma (e dal PDF) senza modificare le date o le durate delle attività.
 - **Giorni rossi personalizzati**: aggiunge manualmente date in rosso (chiusure, festività locali) che valgono come festivi per la spunta **Fest**.
 - **Diagramma di Gantt** a calendario con mesi e giorni; **settimane ISO (CW)** sopra i mesi, **sabati e domeniche in arancione**, **festivi italiani in rosso** (Natale, Pasqua, Ferragosto, ecc.) e linea di "oggi".
+- **Attività completate**: la spunta a sinistra del nome segna un'attività (o una persona) come finita; la riga viene barrata per tutta la sua lunghezza, tabella e grafico compresi, e la barra si attenua.
 - **Colori preimpostati** per ogni attività, scelti da una palette e usati nella barra e nel PDF.
 - **Tre tipi di vincolo** tra attività, con offset in giorni e aggiornamento automatico a catena:
   - **Inizia dopo**: parte il giorno dopo la fine dell'attività collegata;
@@ -99,6 +100,14 @@ Le date calcolate vengono bloccate (lucchetto accanto al campo): per **Inizia do
 (la fine è calcolata e l'inizio ne deriva). Per sbloccarle scegli `—` nel selettore.
 I successori si aggiornano automaticamente a catena e le combinazioni che creerebbero
 un ciclo vengono rifiutate.
+
+### Attività completate
+
+La casella a sinistra del nome segna l'attività come **completata**: tutta la riga
+viene barrata (campi della tabella e diagramma), le barre diventano tenui e il nome
+è barrato. Vale anche per i periodi aggiuntivi della stessa attività, per le persone
+e per le attività del tempo ciclo. Basta togliere la spunta per riaprirla. Lo stato
+viene salvato nel progetto e nel file JSON (campo `done`).
 
 ### Colori
 
@@ -365,7 +374,7 @@ Il file esportato è JSON e può essere reimportato con il pulsante **Importa**:
 ### Compatibilità dei file esportati
 
 Ogni file JSON esportato da una qualsiasi versione dell'app si può importare in tutte
-le versioni successive. Il file contiene la versione del formato (`version`, oggi 5) e
+le versioni successive. Il file contiene la versione del formato (`version`, oggi 6) e
 quella dell'app (`appVersion`); all'importazione l'app riconosce la versione (anche
 dei primi file, che non la indicavano) e aggiorna il contenuto passo per passo al
 formato attuale, aggiungendo i campi nuovi con i valori predefiniti. Un file creato con
@@ -468,7 +477,7 @@ PROJECT_CONTEXT.md  contesto, requisiti e decisioni del progetto
 
 La cartella `GanttCT-Installazione/` contiene tutto il necessario: copiala sul
 nuovo PC e fai doppio clic su **Installa GanttCT.bat** (installa per l'utente
-corrente in `%LOCALAPPDATA%\GanttCT`, crea i collegamenti **GanttCT by MG V0** su
+corrente in `%LOCALAPPDATA%\GanttCT`, crea i collegamenti **GanttCT by MG V1** su
 Desktop e menu Start con l'icona dell'app, senza permessi di amministratore).
 Istruzioni complete in `GanttCT-Installazione/LEGGIMI.txt`.
 

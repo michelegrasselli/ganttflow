@@ -1741,3 +1741,51 @@ body.bar-moving, body.bar-moving * { cursor: grabbing !important; user-select: n
   .app-title-by { font-size: 8.5px; letter-spacing: .08em; }
 }
 @media (max-width: 760px) { .app-title { display: none; } }
+
+/* ---------------- popup dei colori sopra le righe successive ---------------- */
+/* La riga con il popup aperto diventa un contesto sopra le altre righe (le cui
+   colonne fisse hanno z-index 10): senza questo il popup finiva sotto le righe
+   seguenti e appariva tagliato. */
+.row.pop-open { z-index: 25; }
+
+/* ---------------- attività completate ---------------- */
+.done-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  cursor: pointer;
+}
+.done-check input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: #16a34a;
+  cursor: pointer;
+}
+.row.done .fields .inp,
+.row.done .fields .slot-label,
+.row.done .fields .slot-sub,
+.row.done .fields .row-num,
+.row.done .fields .flag { color: #94a3b8; }
+.row.done .inp-name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.row.done .swatch-dot,
+.row.done .slot-color { opacity: .55; }
+/* linea che barra tutta la riga: tabella e grafico */
+.row.done::after {
+  content: "";
+  position: absolute;
+  left: 40px;
+  right: 0;
+  top: 50%;
+  height: 0;
+  border-top: 1.5px solid rgba(15, 23, 42, .45);
+  z-index: 11;
+  pointer-events: none;
+}
+.row.slot.done::after { left: 14px; }
+.bar.done { opacity: .5; filter: grayscale(.4); }
+.bar.done:hover { opacity: .7; }
+.bar.done .bar-name { text-decoration: line-through; }

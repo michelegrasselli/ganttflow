@@ -1,9 +1,9 @@
 # Installa "GanttCT by MG" per l'utente corrente (nessun permesso di amministratore richiesto).
 # - copia l'app in %LOCALAPPDATA%\GanttCT
-# - crea i collegamenti "GanttCT by MG V0" sul Desktop e nel menu Start, con l'icona dell'app
+# - crea i collegamenti "GanttCT by MG V1" sul Desktop e nel menu Start, con l'icona dell'app
 $ErrorActionPreference = 'Stop'
 $appName      = 'GanttCT by MG'
-$shortcutName = 'GanttCT by MG V0'
+$shortcutName = 'GanttCT by MG V1'
 $src  = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'app'
 $dest = Join-Path $env:LOCALAPPDATA 'GanttCT'
 
@@ -15,10 +15,11 @@ $desktop  = [Environment]::GetFolderPath('Desktop')
 $programs = [Environment]::GetFolderPath('Programs')
 
 # Rimuove collegamenti e cartelle delle installazioni precedenti
-# (vecchio nome GanttFlow e collegamenti "GanttCT by MG" senza V0).
+# (vecchio nome GanttFlow, collegamenti "GanttCT by MG" senza versione e "GanttCT by MG V0").
 $old = @(
   (Join-Path $desktop 'GanttFlow.lnk'), (Join-Path $programs 'GanttFlow.lnk'), (Join-Path $env:LOCALAPPDATA 'GanttFlow'),
-  (Join-Path $desktop 'GanttCT by MG.lnk'), (Join-Path $programs 'GanttCT by MG.lnk')
+  (Join-Path $desktop 'GanttCT by MG.lnk'), (Join-Path $programs 'GanttCT by MG.lnk'),
+  (Join-Path $desktop 'GanttCT by MG V0.lnk'), (Join-Path $programs 'GanttCT by MG V0.lnk')
 )
 foreach ($o in $old) { if (Test-Path $o) { Remove-Item -Recurse -Force $o } }
 

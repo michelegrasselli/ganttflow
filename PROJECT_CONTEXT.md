@@ -32,6 +32,9 @@ reimportabile.
   considerato.
 - Ogni attività ha un **colore** scelto da una palette di tonalità preimpostate (14 colori),
   usato nella barra del Gantt e nel PDF. Non è previsto il selettore colore nativo.
+- Spunta **completata** a sinistra del nome (attività, persone e attività del tempo ciclo,
+  campo `done`, default `false`): la riga è barrata per tutta la sua lunghezza
+  (tabella e grafico, periodi aggiuntivi compresi) e le barre sono attenuate.
 
 ### 2.2 Diagramma di Gantt (centro)
 - Asse temporale a calendario con mesi, giorni, numero del giorno e iniziale del
@@ -220,7 +223,8 @@ Progetto (in memoria e nel file esportato):
       "lag": 0,
       "countSat": false,
       "countSun": false,
-      "countHol": false
+      "countHol": false,
+      "done": false
     }
   ]
 }
@@ -325,9 +329,15 @@ Icona.png           immagine sorgente dell’icona
 | Secondi continui (fine esclusiva) e decimi | Nel tempo ciclo le attività si susseguono senza "giorno inclusivo"; i decimi coprono le stime tipiche di stazioni e macchine. |
 | Pagina importata come attività collegata | Il tempo ciclo della pagina sorgente resta sempre coerente; il ricalcolo visita le pagine in ordine di dipendenza e rompe eventuali cicli. |
 | Tempo ciclo misurato dal secondo 0 | Un ritardo iniziale fa parte del ciclo; coerente con il righello che parte da 0. |
+| Popup colori: la riga aperta riceve `pop-open` (z-index sopra le colonne fisse delle altre righe) | Le colonne fisse di ogni riga hanno z-index 10 nello stesso contesto: senza un contesto più alto il popup veniva coperto dalle righe seguenti. |
 | Autosalvataggio locale | L'utente non deve perdere il lavoro chiudendo il browser. |
 
-## 6. Stato attuale (v2.1)
+## 6. Stato attuale (V1)
+
+Novità V1 (formato file v6): spunta **completata** per attività, persone e attività del
+tempo ciclo, con riga barrata in tabella e grafico; corretto il popup dei colori, che
+finiva sotto le righe successive; collegamenti dell'installazione «GanttCT by MG V1»
+(quelli V0 vengono rimossi). Da questa versione `appVersion` vale `V1`.
 
 Novità v2.1: titolo «GanttCT by Michele Grasselli» spostato accanto al titolo del
 progetto (leggibile anche a finestra ridotta); compatibilità garantita dei file JSON

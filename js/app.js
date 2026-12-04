@@ -408,12 +408,14 @@
       countSat: false,
       countSun: false,
       countHol: false,
+      done: false,
       slots: []
     };
     if (partial) Object.keys(partial).forEach(function (k) { if (partial[k] !== undefined) t[k] = partial[k]; });
     t.countSat = t.countSat === true;
     t.countSun = t.countSun === true;
     t.countHol = t.countHol === true;
+    t.done = t.done === true;
     if (!isISO(t.start)) t.start = todayISO();
     t.start = nextCounted(t.start, t);
     t.duration = clampInt(t.duration, 1, MAX_DURATION, 1);
@@ -581,6 +583,7 @@
       g.countSat = g.countSat === true;
       g.countSun = g.countSun === true;
       g.countHol = g.countHol === true;
+      g.done = g.done === true;
       g.color = hexColor(g.color) || '#6366f1';
       g.name = typeof g.name === 'string' ? g.name : 'Senza nome';
       if (!Array.isArray(g.slots)) g.slots = [];
@@ -711,6 +714,7 @@
           countSat: flags.countSat,
           countSun: flags.countSun,
           countHol: flags.countHol,
+          done: src.done === true,
           slots: []
         };
         (Array.isArray(src.slots) ? src.slots : []).slice(0, MAX_SLOTS).forEach(function (ss) {
@@ -842,7 +846,8 @@
       predecessorId: null,
       link: 'FS',
       lag: 0,
-      sourceSheetId: null
+      sourceSheetId: null,
+      done: false
     };
     if (partial) Object.keys(partial).forEach(function (k) { if (partial[k] !== undefined) t[k] = partial[k]; });
     t.start = clampSec(t.start, 0, MAX_SECONDS, 0);
@@ -1003,7 +1008,8 @@
           predecessorId: typeof t.predecessorId === 'string' ? t.predecessorId : null,
           link: LINK_TYPES[t.link] ? t.link : 'FS',
           lag: clampSec(t.lag, 0, MAX_LAG_SECONDS, 0),
-          sourceSheetId: typeof t.sourceSheetId === 'string' ? t.sourceSheetId : null
+          sourceSheetId: typeof t.sourceSheetId === 'string' ? t.sourceSheetId : null,
+          done: t.done === true
         });
       });
       var byId = {};
@@ -1327,6 +1333,7 @@
     row.innerHTML =
       '<div class="fields">' +
         '<div class="cell cell-name">' + DRAG_HANDLE +
+          '<label class="done-check" title="' + (isPerson ? 'Segna come completato' : 'Segna come completata') + '"><input type="checkbox" data-field="done" aria-label="' + (isPerson ? 'Persona: lavoro completato' : 'Attività completata') + '"></label>' +
           (isPerson ? '<span class="row-kind" title="Persona">' + PERSON_SVG + '</span>' : '') +
           '<input class="inp inp-name" data-field="name" maxlength="120" aria-label="' + (isPerson ? 'Nome persona' : 'Nome attività') + '" spellcheck="false" placeholder="' + (isPerson ? 'Nome persona' : 'Nome attività') + '">' +
           '<button type="button" class="add-slot-btn" data-action="add-slot" title="Aggiungi un altro periodo di date per questa ' + (isPerson ? 'persona' : 'attività') + '" aria-label="Aggiungi un periodo">' + PLUS_SVG + '</button>' +
@@ -1451,6 +1458,7 @@
     row.innerHTML =
       '<div class="fields">' +
         '<div class="cell cell-name">' + DRAG_HANDLE +
+          '<label class="done-check" title="Segna come completata"><input type="checkbox" data-field="done" aria-label="Attività completata"></label>' +
           '<span class="row-num" title="Numero progressivo dell’attività nella pagina">' + (indexById(t.id) + 1) + '</span>' +
           (t.sourceSheetId ? '<span class="sheet-badge" title="Pagina importata: nome e durata seguono la pagina sorgente">' + SHEET_SVG + '</span>' : '') +
           '<input class="inp inp-name" data-field="name" maxlength="120" aria-label="Nome attività" spellcheck="false" placeholder="Nome attività">' +
@@ -1502,6 +1510,9 @@
     grid.querySelectorAll('.row.task').forEach(function (row) {
       var t = taskById(row.dataset.id);
       if (!t) return;
+      row.classList.toggle('done', t.done === true);
+      var cDone = row.querySelector('[data-field="done"]');
+      if (cDone) cDone.checked = t.done === true;
       var src = t.sourceSheetId ? sheetById(t.sourceSheetId) : null;
       var nameInp = row.querySelector('[data-field="name"]');
       setInput(nameInp, t.name);
@@ -2261,7 +2272,12 @@
       var g = n.owner;
       var isSlot = !!row.dataset.slot;
 
-      if (!isSlot) setInput(row.querySelector('[data-field="name"]'), g.name);
+      row.classList.toggle('done', g.done === true);
+      if (!isSlot) {
+        setInput(row.querySelector('[data-field="name"]'), g.name);
+        var doneCb = row.querySelector('[data-field="done"]');
+        if (doneCb) doneCb.checked = g.done === true;
+      }
       setInput(row.querySelector('[data-field="duration"]'), o.duration);
       setInput(row.querySelector('[data-field="start"]'), o.start);
       setInput(row.querySelector('[data-field="end"]'), o.end);
@@ -2568,7 +2584,7 @@
         var cy = (tracks.track[i] + 0.5) * each;
         nodeTrackY[o.id] = cy - ROW_H / 2;
         var wrap = lane;
-        var bar = el('div', 'bar' + (n.slotIndex > 0 ? ' slot-extra' : ''));
+        var bar = el('div', 'bar' + (n.slotIndex > 0 ? ' slot-extra' : '') + (g.done ? ' done' : ''));
         bar.dataset.node = o.id;
         bar.style.height = barH + 'px';
         bar.style.top = cy + 'px';
@@ -2587,7 +2603,7 @@
         if (w >= 54 && barH >= 12) bar.appendChild(el('span', 'bar-name', (n.slotIndex > 0 ? (n.slotIndex + 1) + '· ' : '') + (g.name || 'Senza nome')));
         if (w >= 118 && barH >= 12) bar.appendChild(el('span', 'bar-days', o.duration + 'g'));
         var pred = o.predecessorId ? nodeById(o.predecessorId) : null;
-        bar.title = (g.name || 'Senza nome') +
+        bar.title = (g.name || 'Senza nome') + (g.done ? ' ✓ completata' : '') +
           (n.slotIndex > 0 ? ' · periodo ' + (n.slotIndex + 1) : '') + '\n' +
           fmtLong(o.start) + ' → ' + fmtLong(o.end) +
           '  (' + o.duration + (o.duration === 1 ? ' giorno' : ' giorni') + ')' +
@@ -2785,6 +2801,7 @@
       bar.classList.toggle('selected', t.id === state.selectedId);
       bar.classList.toggle('linked', !!t.predecessorId);
       bar.classList.toggle('sheet-bar', !!t.sourceSheetId);
+      bar.classList.toggle('done', t.done === true);
       bar.textContent = '';
       if (w >= 54) bar.appendChild(el('span', 'bar-name', t.name || 'Senza nome'));
       if (w >= 118) bar.appendChild(el('span', 'bar-days', fmtSec(t.duration)));
@@ -3884,10 +3901,11 @@
           con test/compatibilita.html.
      Storico: v1 (1.0–1.1) attività base, `link` dalla 1.1 · v2 (1.2) Sab/Dom/Fest ·
      v3 (1.3) periodi nascosti e giorni rossi · v4 (1.5) tempo ciclo con pagine ·
-     v5 (2.0) periodi multipli (`slots`) e persone (`people`). */
+     v5 (2.0) periodi multipli (`slots`) e persone (`people`) ·
+     v6 (V1 / 2.2) attività completate (`done`). */
   var FILE_FORMAT = 'ganttflow-project';
-  var FILE_VERSION = 5;
-  var APP_VERSION = '2.1';
+  var FILE_VERSION = 6;
+  var APP_VERSION = 'V1';
 
   var FILE_MIGRATIONS = {
     /* v1 → v2: vincolo predefinito «Inizia dopo», offset 0 */
@@ -3916,6 +3934,16 @@
       if (p.type === 'cycle') return;
       (p.tasks || []).forEach(function (t) { if (t && typeof t === 'object' && !Array.isArray(t.slots)) t.slots = []; });
       if (!Array.isArray(p.people)) p.people = [];
+    },
+    /* v5 → v6: nessuna attività segnata come completata */
+    5: function (p) {
+      var mark = function (t) { if (t && typeof t === 'object' && t.done === undefined) t.done = false; };
+      if (p.type === 'cycle') {
+        (p.sheets || []).forEach(function (sh) { ((sh && sh.tasks) || []).forEach(mark); });
+        return;
+      }
+      (p.tasks || []).forEach(mark);
+      (p.people || []).forEach(mark);
     }
   };
 
@@ -4173,6 +4201,15 @@
     if (!field) return;
     var row = input.closest('.row.task, .row.person, .row.slot');
     if (!row) return;
+    if (field === 'done') {
+      var dt = isCycle() ? taskById(row.dataset.id) : groupById(row.dataset.id);
+      if (!dt) return;
+      dt.done = input.checked === true;
+      renderBars();
+      syncRows();
+      saveSoon();
+      return;
+    }
     var n = rowNode(row);
     if (!n) return;
     var o = n.obj;
@@ -4222,7 +4259,11 @@
 
   function closeColorPops(except) {
     grid.querySelectorAll('.swatch-pop').forEach(function (p) {
-      if (p !== except) p.hidden = true;
+      if (p !== except) {
+        p.hidden = true;
+        var r = p.closest('.row');
+        if (r) r.classList.remove('pop-open');
+      }
     });
   }
 
@@ -4232,6 +4273,7 @@
     var willOpen = pop.hidden;
     closeColorPops(null);
     pop.hidden = !willOpen;
+    row.classList.toggle('pop-open', willOpen);
     if (willOpen) {
       pop.classList.remove('up');
       var br = board.getBoundingClientRect();

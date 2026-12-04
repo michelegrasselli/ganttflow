@@ -129,6 +129,47 @@ window.COMPAT_FIXTURES = [
     }
   },
   {
+    label: 'v6 · app V1 — attività completate (done)',
+    expect: { type: 'gantt', tasks: 2, people: 1, slots: 0, links: 1, done: 2 },
+    file: {
+      format: 'ganttflow-project',
+      version: 6,
+      appVersion: 'V1',
+      exportedAt: '2026-12-04T10:00:00.000Z',
+      project: {
+        type: 'gantt',
+        name: 'Progetto V1',
+        hiddenRanges: [],
+        customHolidays: [],
+        tasks: [
+          { id: 'ti1', name: 'Rilievo', start: '2027-02-01', end: '2027-02-05', duration: 5, color: '#6366f1', predecessorId: null, link: 'FS', lag: 0, countSat: false, countSun: false, countHol: false, done: true, slots: [] },
+          { id: 'ti2', name: 'Progetto', start: '2027-02-08', end: '2027-02-12', duration: 5, color: '#22c55e', predecessorId: 'ti1', link: 'FS', lag: 0, countSat: false, countSun: false, countHol: false, done: false, slots: [] }
+        ],
+        people: [
+          { id: 'pi1', name: 'Marco Bianchi', start: '2027-02-01', end: '2027-02-03', duration: 3, color: '#a855f7', predecessorId: null, link: 'FS', lag: 0, countSat: false, countSun: false, countHol: false, done: true, slots: [] }
+        ]
+      }
+    }
+  },
+  {
+    label: 'v5 · app 2.1 — tempo ciclo senza done (tutte non completate)',
+    expect: { type: 'cycle', sheets: 1, cycleTasks: 2, done: 0 },
+    file: {
+      format: 'ganttflow-project',
+      version: 5,
+      appVersion: '2.1',
+      project: {
+        type: 'cycle',
+        name: 'Ciclo 2.1',
+        activeSheet: 'sz1',
+        sheets: [{ id: 'sz1', name: 'Stazione 1', tasks: [
+          { id: 'cz1', name: 'Carico', start: 0, end: 2.5, duration: 2.5, color: '#6366f1', predecessorId: null, link: 'FS', lag: 0, sourceSheetId: null },
+          { id: 'cz2', name: 'Saldatura', start: 2.5, end: 6, duration: 3.5, color: '#f97316', predecessorId: 'cz1', link: 'FS', lag: 0, sourceSheetId: null }
+        ] }]
+      }
+    }
+  },
+  {
     label: 'senza involucro — solo il progetto (salvataggi molto vecchi)',
     expect: { type: 'gantt', tasks: 1, people: 0, links: 0 },
     file: {

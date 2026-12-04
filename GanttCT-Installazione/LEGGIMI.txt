@@ -15,13 +15,14 @@ INSTALLAZIONE (consigliata)
 ---------------------------
 1. Fai doppio clic su "Installa GanttCT.bat".
 2. L'app viene copiata in %LOCALAPPDATA%\GanttCT e vengono creati
-   i collegamenti "GanttCT by MG V0", con l'icona del calendario,
+   i collegamenti "GanttCT by MG V1", con l'icona del calendario,
    sul Desktop e nel menu Start. Non servono permessi di amministratore.
 3. Il collegamento apre l'app in una finestra dedicata di Edge.
 
 Se sul PC era installata la versione precedente ("GanttFlow"),
 l'installazione la sostituisce automaticamente (anche i vecchi
-collegamenti "GanttCT by MG" vengono sostituiti da "GanttCT by MG V0").
+collegamenti "GanttCT by MG" e "GanttCT by MG V0" vengono sostituiti
+da "GanttCT by MG V1").
 
 Se Windows mostra "Windows ha protetto il PC" (SmartScreen), scegli
 "Ulteriori informazioni" -> "Esegui comunque": succede con qualsiasi
