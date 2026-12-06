@@ -31,6 +31,9 @@ window.GanttPDF = (function () {
   var TODAY = [0.88, 0.11, 0.28];
   var WEEKEND_FILL = [0.996, 0.925, 0.875];
   var HOLIDAY_FILL = [0.988, 0.868, 0.868];
+  var DONE_INK = [0.55, 0.6, 0.68];
+  var DONE_STRIKE = [0.42, 0.47, 0.56];
+  var DONE_CHECK = [0.13, 0.6, 0.33];
   var LINK_LABEL = { FS: 'after', SS: 'with', FF: 'before' };
   var FIXED_HOLIDAYS = {
     '01-01': 'Capodanno', '01-06': 'Epifania', '04-25': 'Liberazione', '05-01': 'Lavoratori',
@@ -192,6 +195,47 @@ window.GanttPDF = (function () {
     if (!Number.isFinite(n)) return [0.4, 0.4, 0.4];
     return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
   }
+  /* Attività completate: barra attenuata (colore schiarito verso il bianco). */
+  function fade(c) {
+    return [c[0] + (1 - c[0]) * 0.6, c[1] + (1 - c[1]) * 0.6, c[2] + (1 - c[2]) * 0.6];
+  }
+  function darker(c) {
+    return [Math.max(0, c[0] - .18), Math.max(0, c[1] - .18), Math.max(0, c[2] - .18)];
+  }
+  /* Riga barrata per tutta la sua lunghezza (tabella e grafico), come nell'app. */
+  function opsStrike(ops, y) {
+    opsLine(ops, COL.no - 2, y, PAGE_W - M, y, 0.6, DONE_STRIKE);
+  }
+  /* Spunta disegnata (Helvetica WinAnsi non ha il carattere ✓). */
+  function opsCheck(ops, x, y, color) {
+    ops.push('q ' + rgb(color) + ' RG 0.9 w 1 J 1 j ' + num(x) + ' ' + num(y + 2.2) + ' m ' +
+      num(x + 1.8) + ' ' + num(y + 0.4) + ' l ' + num(x + 5) + ' ' + num(y + 4.6) + ' l S Q');
+  }
+  /* Legenda a piè di pagina disposta in sequenza; l'ultima voce di testo si adatta allo spazio. */
+  function opsLegend(ops, items, x0, xMax) {
+    var x = x0;
+    items.forEach(function (it, i) {
+      if (x >= xMax - 20) return;
+      if (it.swatch) {
+        opsRect(ops, x, 20, 7, 7, it.swatch, it.stroke);
+        x += 11;
+      } else if (it.dash) {
+        opsLine(ops, x, 23.5, x + 12, 23.5, 1, it.dash, '2 2');
+        x += 16;
+      } else if (it.strike) {
+        opsCheck(ops, x, 21, DONE_CHECK);
+        x += 9;
+        var lw = estWidth(it.label, 6.5, false);
+        opsText(ops, x, 23, it.label, 6.5, { color: DONE_INK });
+        opsLine(ops, x - 1, 25.2, x + lw + 1, 25.2, 0.6, DONE_STRIKE);
+        x += lw + 12;
+        return;
+      }
+      var label = i === items.length - 1 ? fit(it.label, xMax - x, 6.5, false) : it.label;
+      opsText(ops, x, it.dash ? 21.5 : 23, label, 6.5, { color: MUTED });
+      x += estWidth(label, 6.5, false) + 12;
+    });
+  }
   function estWidth(str, size, bold) {
     return sanitize(str).length * size * (bold ? 0.545 : 0.515);
   }
@@ -278,6 +322,7 @@ window.GanttPDF = (function () {
           name: g.name || (kind === 'person' ? 'Person' : 'Task'),
           kind: kind,
           color: /^#[0-9a-fA-F]{6}$/.test(g.color || '') ? g.color : '#6366f1',
+          done: g.done === true,
           nodes: nodes
         });
       });
@@ -343,12 +388,16 @@ window.GanttPDF = (function () {
     var pages = [];
     if (!groups.length) pages.push([]);
     for (var i = 0; i < groups.length; i += ROWS_PER_PAGE) pages.push(groups.slice(i, i + ROWS_PER_PAGE));
-    var slotCount = 0;
-    groups.forEach(function (g) { slotCount += g.nodes.length - 1; });
+    var slotCount = 0, doneCount = 0;
+    groups.forEach(function (g) {
+      slotCount += g.nodes.length - 1;
+      if (g.done) doneCount++;
+    });
     return {
       project: project || {},
       groups: groups,
       nodePos: nodePos,
+      doneCount: doneCount,
       taskCount: taskNo,
       peopleCount: personNo,
       slotCount: slotCount,
@@ -429,6 +478,7 @@ window.GanttPDF = (function () {
     var meta = data.taskCount + (data.taskCount === 1 ? ' task' : ' tasks') +
       (data.peopleCount ? '  ·  ' + data.peopleCount + (data.peopleCount === 1 ? ' person' : ' people') : '') +
       (data.slotCount ? '  ·  ' + data.slotCount + ' extra period' + (data.slotCount === 1 ? '' : 's') : '') +
+      (data.doneCount ? '  ·  ' + data.doneCount + ' of ' + groups.length + ' completed' : '') +
       '  ·  ' + fmtLong(firstVisible) + ' → ' + fmtLong(lastVisible) +
       '  ·  ' + data.days + ' days' +
       (data.hiddenCount ? '  ·  ' + data.hiddenCount + ' hidden days' : '') +
@@ -525,46 +575,46 @@ window.GanttPDF = (function () {
       var top = rowTop(pageStart + i);
       var cy = top + ROW_H / 2;
       var primary = g.nodes[0];
+      var ink = g.done ? DONE_INK : INK;
+      if (g.done) opsCheck(ops, COL.name - 10, cy - 2.4, DONE_CHECK);
       opsText(ops, COL.no, cy - 2.2, g.no, 6.5, { color: [0.6, 0.66, 0.75] });
       var label = (g.kind === 'person' ? '(P) ' : '') + g.name +
         (g.nodes.length > 1 ? '  [' + g.nodes.length + ' periods]' : '');
-      opsText(ops, COL.name, cy - 2.4, fit(label, COL.nameW, 7.5, false), 7.5, { bold: g.kind === 'person' });
-      opsText(ops, COL.durRight, cy - 2.4, String(primary.duration), 7.5, { align: 'right' });
-      opsText(ops, COL.start, cy - 2.4, fmtNumShort(primary.start), 7);
-      opsText(ops, COL.end, cy - 2.4, fmtNumShort(primary.end), 7);
+      opsText(ops, COL.name, cy - 2.4, fit(label, COL.nameW, 7.5, false), 7.5, { bold: g.kind === 'person', color: ink });
+      opsText(ops, COL.durRight, cy - 2.4, String(primary.duration), 7.5, { align: 'right', color: ink });
+      opsText(ops, COL.start, cy - 2.4, fmtNumShort(primary.start), 7, { color: ink });
+      opsText(ops, COL.end, cy - 2.4, fmtNumShort(primary.end), 7, { color: ink });
       var pp = primary.predecessorId ? data.nodePos[primary.predecessorId] : undefined;
-      if (pp) opsText(ops, COL.after, cy - 2.4, (LINK_LABEL[primary.link] || 'after') + ' ' + data.groups[pp.row].no, 7, { color: MUTED, align: 'right' });
+      if (pp) opsText(ops, COL.after, cy - 2.4, (LINK_LABEL[primary.link] || 'after') + ' ' + data.groups[pp.row].no, 7, { color: g.done ? DONE_INK : MUTED, align: 'right' });
 
       var each = ROW_H / g.trackCount;
       var barH = Math.max(2.6, Math.min(9, each - 1.4));
       var c = hexRgb(g.color);
-      var stroke = [Math.max(0, c[0] - .18), Math.max(0, c[1] - .18), Math.max(0, c[2] - .18)];
+      var stroke = darker(c);
+      if (g.done) { c = fade(c); stroke = fade(stroke); }
       g.nodes.forEach(function (t) {
         var y = top + ROW_H - (t.track + 0.5) * each;
         var x = xAt(data, t.start);
         var bw = Math.max(1.4, visibleSpan(data, t.start, t.end) * colW);
         opsRect(ops, x, y - barH / 2, bw, barH, c, stroke);
       });
+      if (g.done) opsStrike(ops, cy);
     });
 
     /* piè di pagina */
     opsLine(ops, M, 36, PAGE_W - M, 36, 0.7, [0.9, 0.92, 0.95]);
     opsText(ops, M, 23, fit('GanttCT by MG · ' + (project.name || 'Project'), 320, 7, false), 7, { color: MUTED });
-    opsRect(ops, 372, 20, 7, 7, WEEKEND_FILL, [0.9, 0.78, 0.7]);
-    opsText(ops, 383, 23, 'weekend', 6.5, { color: MUTED });
-    opsRect(ops, 428, 20, 7, 7, HOLIDAY_FILL, [0.9, 0.72, 0.72]);
-    opsText(ops, 439, 23, 'holiday', 6.5, { color: MUTED });
-    if (data.hiddenCount) {
-      opsRect(ops, 490, 20, 7, 7, [0.94, 0.95, 0.97], [0.82, 0.85, 0.9]);
-      opsText(ops, 501, 23, 'hidden period', 6.5, { color: MUTED });
-    }
-    var legendX = data.hiddenCount ? 548 : 490;
-    if (data.peopleCount) {
-      opsText(ops, legendX, 23, '(P) = person', 6.5, { color: MUTED });
-      legendX += 66;
-    }
-    if (data.slotCount) opsText(ops, legendX, 23, '[n periods] = same row, several date ranges', 6.5, { color: MUTED });
-    opsText(ops, PAGE_W - M, 23, 'Page ' + (pageIndex + 1) + ' of ' + pageCount, 7, { color: MUTED, align: 'right' });
+    var legend = [
+      { swatch: WEEKEND_FILL, stroke: [0.9, 0.78, 0.7], label: 'weekend' },
+      { swatch: HOLIDAY_FILL, stroke: [0.9, 0.72, 0.72], label: 'holiday' }
+    ];
+    if (data.hiddenCount) legend.push({ swatch: [0.94, 0.95, 0.97], stroke: [0.82, 0.85, 0.9], label: 'hidden period' });
+    if (data.doneCount) legend.push({ strike: true, label: 'completed' });
+    if (data.peopleCount) legend.push({ label: '(P) = person' });
+    if (data.slotCount) legend.push({ label: '[n periods] = several date ranges on one row' });
+    var pageLabel = 'Page ' + (pageIndex + 1) + ' of ' + pageCount;
+    opsLegend(ops, legend, 372, PAGE_W - M - estWidth(pageLabel, 7, false) - 10);
+    opsText(ops, PAGE_W - M, 23, pageLabel, 7, { color: MUTED, align: 'right' });
     if (!data.groups.length) {
       opsText(ops, PAGE_W / 2, 300, 'No activities or people in this project', 12, { color: MUTED, align: 'center' });
     }
@@ -602,7 +652,8 @@ window.GanttPDF = (function () {
         color: /^#[0-9a-fA-F]{6}$/.test(t.color || '') ? t.color : '#6366f1',
         predecessorId: t.predecessorId || null,
         link: LINK_LABEL[t.link] ? t.link : 'FS',
-        sheet: t.sourceSheetId && names[t.sourceSheetId] ? names[t.sourceSheetId] : null
+        sheet: t.sourceSheetId && names[t.sourceSheetId] ? names[t.sourceSheetId] : null,
+        done: t.done === true
       };
     });
     var ct = 0;
@@ -627,6 +678,7 @@ window.GanttPDF = (function () {
     return {
       sheet: sheet,
       tasks: list,
+      doneCount: list.filter(function (t) { return t.done; }).length,
       calc: calc,
       cycleTime: ct,
       total: total,
@@ -653,6 +705,7 @@ window.GanttPDF = (function () {
     opsText(ops, M, 558, fit(project.name || 'Untitled cycle time estimate', PAGE_W - M * 2 - 150, 18, true), 18, { bold: true });
     var meta = 'Cycle time estimate  ·  sheet "' + (data.sheet.name || 'Sheet') + '"  ·  ' +
       list.length + (list.length === 1 ? ' task' : ' tasks') +
+      (data.doneCount ? '  ·  ' + data.doneCount + ' of ' + list.length + ' completed' : '') +
       '  ·  cycle time ' + fmtS(data.cycleTime) + ' s' +
       (data.calc ? '  ·  end #' + (data.calc.a + 1) + ' -> end #' + (data.calc.b + 1) + ': ' + fmtS(data.calc.diff) + ' s' : '') +
       '  ·  generated ' + fmtNum(todayISO());
@@ -722,26 +775,33 @@ window.GanttPDF = (function () {
     rows.forEach(function (t, i) {
       var top = ROWS_TOP - (i + 1) * ROW_H;
       var cy = top + ROW_H / 2;
+      var ink = t.done ? DONE_INK : INK;
+      if (t.done) opsCheck(ops, COL.name - 10, cy - 2.4, DONE_CHECK);
       opsText(ops, COL.no, cy - 2.2, String(pageStart + i + 1), 6.5, { color: [0.6, 0.66, 0.75] });
-      opsText(ops, COL.name, cy - 2.4, fit((t.sheet ? '[sheet] ' : '') + t.name, COL.nameW, 7.5, false), 7.5, { bold: !!t.sheet });
-      opsText(ops, COL.durRight, cy - 2.4, fmtS(t.duration), 7.5, { align: 'right' });
-      opsText(ops, COL.start, cy - 2.4, fmtS(t.start) + ' s', 7);
-      opsText(ops, COL.end, cy - 2.4, fmtS(t.end) + ' s', 7);
+      opsText(ops, COL.name, cy - 2.4, fit((t.sheet ? '[sheet] ' : '') + t.name, COL.nameW, 7.5, false), 7.5, { bold: !!t.sheet, color: ink });
+      opsText(ops, COL.durRight, cy - 2.4, fmtS(t.duration), 7.5, { align: 'right', color: ink });
+      opsText(ops, COL.start, cy - 2.4, fmtS(t.start) + ' s', 7, { color: ink });
+      opsText(ops, COL.end, cy - 2.4, fmtS(t.end) + ' s', 7, { color: ink });
       var pi = t.predecessorId ? pos[t.predecessorId] : undefined;
-      if (pi !== undefined) opsText(ops, COL.after, cy - 2.4, (LINK_LABEL[t.link] || 'after') + ' #' + (pi + 1), 7, { color: MUTED, align: 'right' });
+      if (pi !== undefined) opsText(ops, COL.after, cy - 2.4, (LINK_LABEL[t.link] || 'after') + ' #' + (pi + 1), 7, { color: t.done ? DONE_INK : MUTED, align: 'right' });
       var x = xs(t.start);
       var bw = Math.max(1.4, t.duration * sc);
       var c = hexRgb(t.color);
-      opsRect(ops, x, cy - 4.5, bw, 9, c, [Math.max(0, c[0] - .18), Math.max(0, c[1] - .18), Math.max(0, c[2] - .18)]);
+      var stroke = darker(c);
+      if (t.done) { c = fade(c); stroke = fade(stroke); }
+      opsRect(ops, x, cy - 4.5, bw, 9, c, stroke);
+      if (t.done) opsStrike(ops, cy);
     });
 
     /* piè di pagina */
     opsLine(ops, M, 36, PAGE_W - M, 36, 0.7, [0.9, 0.92, 0.95]);
     opsText(ops, M, 23, fit('GanttCT by MG · ' + (project.name || 'Project') + ' · ' + (data.sheet.name || 'Sheet'), 320, 7, false), 7, { color: MUTED });
-    opsLine(ops, 372, 23.5, 384, 23.5, 1, CT_COLOR, '2 2');
-    opsText(ops, 388, 21.5, 'cycle time', 6.5, { color: MUTED });
-    opsText(ops, 436, 21.5, '[sheet] = imported sheet (duration = its cycle time)', 6.5, { color: MUTED });
-    opsText(ops, PAGE_W - M, 23, 'Page ' + pageNo + ' of ' + pageCount, 7, { color: MUTED, align: 'right' });
+    var legend = [{ dash: CT_COLOR, label: 'cycle time' }];
+    if (data.doneCount) legend.push({ strike: true, label: 'completed' });
+    legend.push({ label: '[sheet] = imported sheet (duration = its cycle time)' });
+    var pageLabel = 'Page ' + pageNo + ' of ' + pageCount;
+    opsLegend(ops, legend, 372, PAGE_W - M - estWidth(pageLabel, 7, false) - 10);
+    opsText(ops, PAGE_W - M, 23, pageLabel, 7, { color: MUTED, align: 'right' });
     if (!list.length) opsText(ops, PAGE_W / 2, 300, 'No activities in this sheet', 12, { color: MUTED, align: 'center' });
     return ops.join('\n') + '\n';
   }

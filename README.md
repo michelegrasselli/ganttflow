@@ -33,6 +33,7 @@ e funziona anche completamente offline.
 - **Prevenzione dei cicli**: le combinazioni non valide non sono selezionabili.
 - **Zoom** a 4 livelli, pulsante "Oggi", indicatore del mese visibile.
 - **Esportazione PDF** A4 orizzontale, multipagina, con tabella, tipo di vincolo e barre colorate.
+- **Esportazione Excel** (.xlsx) con tutte le attività, i periodi, i vincoli e lo stato di completamento.
 - **Esportazione/Importazione progetto JSON** per riprendere il lavoro in un secondo momento.
 - **Salvataggio automatico** nel browser (`localStorage`).
 - Aggiunta, duplicazione, eliminazione con annullamento, progetto di esempio.
@@ -107,7 +108,11 @@ La casella a sinistra del nome segna l'attività come **completata**: tutta la r
 viene barrata (campi della tabella e diagramma), le barre diventano tenui e il nome
 è barrato. Vale anche per i periodi aggiuntivi della stessa attività, per le persone
 e per le attività del tempo ciclo. Basta togliere la spunta per riaprirla. Lo stato
-viene salvato nel progetto e nel file JSON (campo `done`).
+viene salvato nel progetto e nel file JSON (campo `done`). Le righe completate
+restano barrate anche negli export: nel **PDF** con barre attenuate, spunta verde e
+linea su tutta la riga (più il conteggio "n of m completed" e la voce in legenda),
+nell'**Excel** con testo barrato e colonna «Completata», e nel **JSON** con un
+riepilogo `completed` (totale, completate, aperte ed elenco delle completate).
 
 ### Colori
 
@@ -457,7 +462,19 @@ festivi (italiani e personalizzati) in rosso, con legenda a piè di pagina. I pe
 nascosti vengono compattati anche nel PDF e indicati nella legenda; l'intestazione
 riporta quanti giorni sono stati nascosti. La paginazione è automatica quando le
 attività superano lo spazio disponibile (circa 29 righe per pagina, formato A4
-orizzontale).
+orizzontale). Le attività completate sono barrate per tutta la riga, con barre
+attenuate e una spunta verde accanto al numero.
+
+## Note sull'Excel
+
+Il pulsante **Excel** crea un file `.xlsx` (Office Open XML) scritto interamente in
+JavaScript (`js/xlsx.js`), senza librerie. Nel Gantt il foglio «Attività» ha una riga
+per ogni periodo con numero, tipo (attività/persona), nome, periodo, giorni, inizio e
+fine (date vere di Excel), vincolo, attività collegata, offset, spunte Sab/Dom/Fest,
+**Completata** e colore; se ci sono periodi nascosti o giorni rossi si aggiunge il
+foglio «Calendario». Nel tempo ciclo c'è un foglio per ogni pagina, con i tempi in
+secondi. Le righe completate sono barrate e in grigio; l'intestazione è bloccata e
+ha i filtri automatici.
 
 ## Struttura del progetto
 
@@ -466,6 +483,7 @@ index.html          interfaccia dell'applicazione
 css/styles.css      stile e layout responsive
 js/app.js           logica: modello, date, dipendenze, rendering, storage, import/export
 js/pdf.js           generatore PDF autonomo
+js/xlsx.js          generatore Excel (.xlsx) autonomo
 assets/icon.png     icona dell’app (favicon), generata da Icona.png
 assets/icon.ico     icona dei collegamenti di Windows
 Icona.png           immagine sorgente dell’icona

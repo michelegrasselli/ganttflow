@@ -109,7 +109,15 @@ reimportabile.
 - **Progetto JSON** reimportabile (`format: "ganttflow-project"`, versione 3),
   contenente metadati, tutte le attività con dipendenze (tipo e offset), colori e
   spunte dei giorni considerati, periodi nascosti e giorni rossi personalizzati.
-  I file versione 2 (senza i nuovi elenchi) restano importabili.
+  I file versione 2 (senza i nuovi elenchi) restano importabili. Accanto a `project`
+  il file contiene il riepilogo informativo `completed` ({ total, done, open, items })
+  delle righe barrate; in importazione si legge solo `project`.
+- Le righe **completate** (`done`) sono barrate anche nel PDF (testo grigio, spunta
+  verde, barre attenuate, linea su tutta la riga, conteggio e voce in legenda).
+- **Excel** (.xlsx, `js/xlsx.js`, `window.GanttXLSX`) senza librerie: archivio ZIP non
+  compresso scritto a mano. Gantt: foglio «Attività» (una riga per periodo, date vere,
+  colonna Completata, righe completate barrate) e «Calendario» se presente; tempo ciclo:
+  un foglio per pagina. Interfaccia in italiano come l'app.
 
 ### 2.5 Gestione progetto
 - Nome progetto modificabile.
@@ -281,6 +289,7 @@ index.html          struttura dell'interfaccia
 css/styles.css      stile, layout responsive, tema
 js/app.js           stato, modello, calcoli, rendering, eventi, storage, import/export
 js/pdf.js           generatore PDF autonomo (window.GanttPDF)
+js/xlsx.js          generatore Excel .xlsx autonomo (window.GanttXLSX)
 assets/icon.png     icona dell’app (favicon), generata da Icona.png
 assets/icon.ico     icona dei collegamenti di Windows
 Icona.png           immagine sorgente dell’icona

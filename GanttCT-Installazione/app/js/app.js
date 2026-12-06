@@ -3975,6 +3975,32 @@
     return 1;
   }
 
+  /* Riepilogo delle attività barrate come completate, scritto nel JSON esportato
+     accanto al progetto (che conserva comunque il campo `done` di ogni riga).
+     È solo informativo: all'importazione si legge `project`, non questo elenco. */
+  function completedSummary(p) {
+    var items = [], total = 0;
+    function scan(list, kind, sheet) {
+      var n = 0;
+      (Array.isArray(list) ? list : []).forEach(function (t) {
+        if (!t || typeof t !== 'object') return;
+        t.done = t.done === true;
+        n++; total++;
+        if (!t.done) return;
+        var it = { id: t.id, kind: kind, no: (kind === 'person' ? 'P' : '') + n, name: t.name };
+        if (sheet) { it.sheetId = sheet.id; it.sheet = sheet.name; }
+        items.push(it);
+      });
+    }
+    if (p.type === 'cycle') {
+      (p.sheets || []).forEach(function (sh) { if (sh) scan(sh.tasks, 'task', sh); });
+    } else {
+      scan(p.tasks, 'task');
+      scan(p.people, 'person');
+    }
+    return { total: total, done: items.length, open: total - items.length, items: items };
+  }
+
   function exportJSON() {
     saveNow();
     var payload = {
@@ -3982,6 +4008,7 @@
       version: FILE_VERSION,
       appVersion: APP_VERSION,
       exportedAt: new Date().toISOString(),
+      completed: completedSummary(state.project),
       project: state.project
     };
     var name = slugify(state.project.name) + (isCycle() ? '-tempo-ciclo' : '') + '-' + todayISO() + '.json';
@@ -4001,6 +4028,22 @@
     } catch (err) {
       console.error(err);
       toast('Impossibile generare il PDF: ' + (err.message || 'errore sconosciuto'), { type: 'error' });
+    }
+  }
+
+  function exportExcel() {
+    if (!window.GanttXLSX) {
+      toast('Modulo Excel non disponibile.', { type: 'error' });
+      return;
+    }
+    try {
+      recalc();
+      completedSummary(state.project);
+      var name = window.GanttXLSX.download(state.project);
+      toast('Excel generato: ' + name);
+    } catch (err) {
+      console.error(err);
+      toast('Impossibile generare il file Excel: ' + (err.message || 'errore sconosciuto'), { type: 'error' });
     }
   }
 
@@ -4419,6 +4462,7 @@
     document.getElementById('btnNew').addEventListener('click', changeProject);
     document.getElementById('btnJson').addEventListener('click', exportJSON);
     document.getElementById('btnPdf').addEventListener('click', exportPDF);
+    document.getElementById('btnXlsx').addEventListener('click', exportExcel);
     document.getElementById('btnImport').addEventListener('click', function () {
       document.getElementById('fileInput').click();
     });
