@@ -452,18 +452,26 @@ Una **stima tempo ciclo** ha invece le pagine al posto dell'elenco `tasks`:
 
 Il PDF è generato interamente in JavaScript (`js/pdf.js`), senza librerie esterne.
 È un PDF vettoriale con testo selezionabile **interamente in inglese** (intestazioni,
-legenda, date e messaggi): contiene l'intestazione del progetto, la tabella delle
-attività (numero, nome, giorni, inizio, fine, colonna **Link** con tipo e numero
-dell'attività collegata) e le barre sul calendario. Sopra il calendario un righello
-mostra per ogni giorno il **numero** e il **giorno abbreviato** (Mon, Tue, Wed, ...),
+legenda, date e messaggi): contiene l'intestazione del progetto, una tabella compatta
+(nome, giorni, inizio, fine) e le barre sul calendario. La tabella si adatta alla
+lunghezza dei nomi (su due righe se serve), così il calendario occupa tutto lo spazio
+restante; l'anno compare nelle date solo se il progetto attraversa più anni. Attività e
+persone con più periodi riportano giorni, inizio e fine di **ogni periodo**, in ordine
+di data. I vincoli sono indicati dalle frecce sul calendario.
+
+Sopra il calendario ci sono i mesi, i **numeri di settimana** ISO (CW1, CW2, ...) e un
+righello che mostra per ogni giorno il **numero** e il **giorno abbreviato** (Mon, Tue, Wed, ...),
 ruotato quando le colonne sono strette, così anche ingrandendo si capisce dove
-iniziano e finiscono le attività. I fine settimana sono evidenziati in arancione e i
+iniziano e finiscono le attività. Linee verticali grigie separano i giorni, più marcate
+tra settimane e mesi; oltre i 10 mesi circa restano solo settimane e mesi. Una linea
+scura con la fascia **PEOPLE** separa le attività dalle persone. I fine settimana sono evidenziati in arancione e i
 festivi (italiani e personalizzati) in rosso, con legenda a piè di pagina. I periodi
 nascosti vengono compattati anche nel PDF e indicati nella legenda; l'intestazione
 riporta quanti giorni sono stati nascosti. La paginazione è automatica quando le
-attività superano lo spazio disponibile (circa 29 righe per pagina, formato A4
+attività superano lo spazio disponibile (circa 30 righe semplici per pagina, formato A4
 orizzontale). Le attività completate sono barrate per tutta la riga, con barre
-attenuate e una spunta verde accanto al numero.
+attenuate e una spunta verde accanto al nome. Il PDF della stima tempo ciclo mantiene
+le colonne **#** e **Link**.
 
 ## Note sull'Excel
 

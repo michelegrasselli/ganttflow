@@ -94,15 +94,18 @@ reimportabile.
 
 ### 2.4 Esportazione
 - **PDF** A4 orizzontale, generato senza librerie e **interamente in inglese**
-  (intestazioni, legenda, date, messaggi e nomi dei collegamenti): tabella attività
-  (numero, nome, giorni, inizio, fine, colonna **Link** con tipo e numero
-  dell'attività collegata) e barre sul calendario con weekend arancioni, festivi
+  (intestazioni, legenda, date, messaggi e nomi dei collegamenti): tabella compatta
+  (nome, giorni, inizio, fine; niente colonne # e Link, che restano solo nel PDF del
+  tempo ciclo) con larghezze calcolate sui contenuti (`layoutGantt()`) e barre sul calendario con weekend arancioni, festivi
   (italiani e personalizzati) rossi, legenda a piè di pagina, paginazione automatica,
   intestazione e numero di pagina; nome file derivato dal nome del progetto.
+- Attività e persone con più periodi elencano le date di **tutti i periodi** nella stessa
+  riga, che cresce in altezza. Una linea scura con fascia «PEOPLE» separa le persone.
+- Sopra i giorni la fascia dei **numeri di settimana** ISO (`CW1`, `CW2`, ...). Griglia
+  verticale grigia per giorni, settimane e mesi (i giorni si omettono sotto 2,4 pt).
 - Sopra il calendario un **righello dei giorni** mostra per ogni giorno il numero e il
   giorno abbreviato inglese (`Mon`, `Tue`, `Wed`, ...). Con colonne strette le
-  etichette sono ruotate di 90°; con intervalli molto lunghi si mostrano i lunedì e i
-  primi del mese.
+  etichette sono ruotate di 90°; con intervalli molto lunghi si mostrano solo i lunedì.
 - Nel PDF i **periodi nascosti** vengono compattati come nella schermata, con
   indicazione del numero di giorni nascosti nell'intestazione e voce dedicata nella
   legenda.
@@ -163,8 +166,8 @@ reimportabile.
   trama a righe. Pallini di vincolo, maniglia e selezione lavorano per periodo
   (`data-node`); Canc su un periodo aggiuntivo rimuove solo quello.
 - `project.people[]` con la stessa struttura di `tasks[]`, mostrato sotto le attività
-  nella sezione «Persone» (+ Persona). PDF: persone «(P)» dopo le attività, periodi sulla
-  stessa riga, «[n periods]» nel nome.
+  nella sezione «Persone» (+ Persona). PDF: persone dopo le attività, sotto la
+  fascia «PEOPLE», barre sulla stessa riga e date di ogni periodo incolonnate.
 - Titolo nella barra in alto, accanto al titolo del progetto: «GanttCT by Michele Grasselli» (font Bahnschrift,
   incluso in Windows 10/11, con alternative).
 
@@ -342,6 +345,10 @@ Icona.png           immagine sorgente dell’icona
 | Autosalvataggio locale | L'utente non deve perdere il lavoro chiudendo il browser. |
 
 ## 6. Stato attuale (V1)
+
+Aggiornamento V1 del 19/12/2026: PDF del Gantt con numeri di settimana, tabella compatta
+senza colonne # e Link, date di tutti i periodi, griglia dei giorni e limite netto tra
+attività e persone.
 
 Novità V1 (formato file v6): spunta **completata** per attività, persone e attività del
 tempo ciclo, con riga barrata in tabella e grafico; corretto il popup dei colori, che

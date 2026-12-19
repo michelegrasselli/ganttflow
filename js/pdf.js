@@ -86,10 +86,6 @@ window.GanttPDF = (function () {
     var d = parseISO(iso);
     return d ? d.getUTCDate() + ' ' + MONTHS_SHORT[d.getUTCMonth()] + ' ' + d.getUTCFullYear() : '—';
   }
-  function fmtNumShort(iso) {
-    var d = parseISO(iso);
-    return d ? d.getUTCDate() + ' ' + MONTHS_SHORT[d.getUTCMonth()] + ' ' + String(d.getUTCFullYear()).slice(2) : '—';
-  }
 
   /* ------------------------- festivi italiani ------------------------- */
   var holidayCache = {};
@@ -236,8 +232,25 @@ window.GanttPDF = (function () {
       x += estWidth(label, 6.5, false) + 12;
     });
   }
+  /* Larghezze reali di Helvetica (millesimi di em, caratteri 32-126). */
+  var DIGITS_W = [556, 556, 556, 556, 556, 556, 556, 556, 556, 556];
+  var W_REG = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278].concat(DIGITS_W,
+    [278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611,
+      278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584]);
+  var W_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278].concat(DIGITS_W,
+    [333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611,
+      333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584]);
   function estWidth(str, size, bold) {
-    return sanitize(str).length * size * (bold ? 0.545 : 0.515);
+    var table = bold ? W_BOLD : W_REG;
+    var text = sanitize(str);
+    var sum = 0;
+    for (var i = 0; i < text.length; i++) {
+      /* lettere accentate: stessa larghezza della lettera base */
+      var code = text.charCodeAt(i) < 127 ? text.charCodeAt(i) : text[i].normalize('NFD').charCodeAt(0);
+      var w = table[code - 32];
+      sum += w || (code === 0xB7 ? 278 : (code === 0x85 || code === 0x97 ? 1000 : 600));
+    }
+    return sum * size / 1000;
   }
   function fit(str, maxW, size, bold) {
     var s = String(str);
@@ -318,7 +331,6 @@ window.GanttPDF = (function () {
         groups.push({
           index: groups.length,
           id: g.id,
-          no: '',
           name: g.name || (kind === 'person' ? 'Person' : 'Task'),
           kind: kind,
           color: /^#[0-9a-fA-F]{6}$/.test(g.color || '') ? g.color : '#6366f1',
@@ -330,9 +342,7 @@ window.GanttPDF = (function () {
     addGroups(project && project.tasks, 'task');
     addGroups(project && project.people, 'person');
     var taskNo = 0, personNo = 0;
-    groups.forEach(function (g) {
-      g.no = g.kind === 'person' ? 'P' + (++personNo) : String(++taskNo);
-    });
+    groups.forEach(function (g) { if (g.kind === 'person') personNo++; else taskNo++; });
     /* i periodi stanno sulla stessa riga: solo quelli sovrapposti nel tempo
        vengono affiancati su sotto-linee (come nel grafico a schermo) */
     var nodePos = {};
@@ -385,15 +395,12 @@ window.GanttPDF = (function () {
       hiddenCount = 0;
     }
     var days = visibleDays.length;
-    var pages = [];
-    if (!groups.length) pages.push([]);
-    for (var i = 0; i < groups.length; i += ROWS_PER_PAGE) pages.push(groups.slice(i, i + ROWS_PER_PAGE));
     var slotCount = 0, doneCount = 0;
     groups.forEach(function (g) {
       slotCount += g.nodes.length - 1;
       if (g.done) doneCount++;
     });
-    return {
+    var data = {
       project: project || {},
       groups: groups,
       nodePos: nodePos,
@@ -408,10 +415,116 @@ window.GanttPDF = (function () {
       hiddenCount: hiddenCount,
       visibleDays: visibleDays,
       prefix: prefix,
-      custom: customMap(project),
-      colW: TL_W / Math.max(1, days),
-      pages: pages
+      custom: customMap(project)
     };
+    layoutGantt(data);
+    return data;
+  }
+
+  /* ===================== layout della pagina Gantt =====================
+     La tabella a sinistra è ridotta a nome, giorni, inizio e fine e si adatta
+     ai contenuti: tutto lo spazio restante va al calendario. */
+  var G = {
+    m: 22,
+    rowsTop: 490,
+    rowsBottom: 44,
+    monthY: 530,
+    weekTop: 526,
+    weekBottom: 515,
+    rulerBottom: 492,
+    rowH: 14,
+    lineH: 7.8,
+    rowPad: 3.6,
+    bandH: 11,
+    nameSize: 7,
+    dateSize: 6.5,
+    nameMin: 62,
+    nameMax: 122,
+    checkW: 8
+  };
+  var GRID_DAY = [0.8, 0.83, 0.87];
+  var GRID_WEEK = [0.6, 0.65, 0.72];
+  var GRID_MONTH = [0.38, 0.43, 0.52];
+  var SECTION_LINE = [0.12, 0.16, 0.26];
+
+  /* Settimana ISO 8601 (lunedì-domenica), come nel calendario dell'app. */
+  function isoWeek(iso) {
+    var d = parseISO(iso);
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+    var year = d.getUTCFullYear();
+    return { year: year, week: Math.ceil(((d.getTime() - Date.UTC(year, 0, 1)) / DAY + 1) / 7) };
+  }
+  /* Nome su una o due righe: solo se non basta viene abbreviato con "...". */
+  function wrapName(str, maxW, size, bold) {
+    var s = String(str).trim();
+    if (estWidth(s, size, bold) <= maxW) return [s];
+    var words = s.split(/\s+/);
+    var first = '';
+    while (words.length && estWidth(first ? first + ' ' + words[0] : words[0], size, bold) <= maxW) {
+      first = first ? first + ' ' + words.shift() : words.shift();
+    }
+    if (!first) return [fit(s, maxW, size, bold)];
+    return [first, fit(words.join(' '), maxW, size, bold)];
+  }
+
+  /* Larghezze delle colonne, altezza delle righe e suddivisione in pagine. */
+  function layoutGantt(data) {
+    var multiYear = data.start.slice(0, 4) !== data.end.slice(0, 4);
+    var fmt = function (iso) {
+      var d = parseISO(iso);
+      return d.getUTCDate() + ' ' + MONTHS_SHORT[d.getUTCMonth()] + (multiYear ? ' ' + String(d.getUTCFullYear()).slice(2) : '');
+    };
+    var nameW = G.nameMin, daysW = estWidth('DAYS', 6, true), dateW = estWidth('START', 6, true);
+    data.groups.forEach(function (g) {
+      nameW = Math.max(nameW, estWidth(g.name, G.nameSize, g.kind === 'person') + (g.done ? G.checkW : 0));
+      g.nodes.forEach(function (n) {
+        n.startLabel = fmt(n.start);
+        n.endLabel = fmt(n.end);
+        daysW = Math.max(daysW, estWidth(String(n.duration), G.dateSize, false));
+        dateW = Math.max(dateW, estWidth(n.startLabel, G.dateSize, false), estWidth(n.endLabel, G.dateSize, false));
+      });
+    });
+    nameW = Math.min(G.nameMax, nameW + 0.5);
+    var L = { name: G.m + 2 };
+    L.nameW = nameW;
+    L.durRight = L.name + nameW + 5 + daysW;
+    L.start = L.durRight + 6;
+    L.end = L.start + dateW + 5;
+    L.timeline = L.end + dateW + 5;
+    L.right = PAGE_W - G.m;
+    L.tlW = L.right - L.timeline;
+    data.L = L;
+    data.colW = L.tlW / Math.max(1, data.days);
+
+    var avail = G.rowsTop - G.rowsBottom;
+    var pages = [], page = null, y = 0, prevKind = null;
+    function newPage() { page = { items: [], band: null }; pages.push(page); y = G.rowsTop; }
+    newPage();
+    data.groups.forEach(function (g, gi) {
+      g.nameLines = wrapName(g.name, nameW - (g.done ? G.checkW : 0), G.nameSize, g.kind === 'person');
+      /* periodi elencati in ordine di data, qualunque sia l'ordine di inserimento */
+      g.sorted = g.nodes.slice().sort(function (a, b) {
+        return a.start < b.start ? -1 : (a.start > b.start ? 1 : (a.end < b.end ? -1 : (a.end > b.end ? 1 : 0)));
+      });
+      var lines = Math.max(g.nameLines.length, g.sorted.length);
+      g.h = lines === 1 ? G.rowH : lines * G.lineH + G.rowPad;
+      g.lineH = G.lineH;
+      var maxH = avail - G.bandH;
+      if (g.h > maxH) { g.h = maxH; g.lineH = (maxH - G.rowPad) / lines; }
+      var firstPerson = g.kind === 'person' && prevKind !== 'person';
+      prevKind = g.kind;
+      if (page.items.length && y - g.h - (firstPerson ? G.bandH : 0) < G.rowsBottom) newPage();
+      /* limite attività/persone, ripetuto in cima alle pagine che iniziano con le persone */
+      if (firstPerson || (g.kind === 'person' && !page.items.length)) {
+        page.band = { top: y, first: firstPerson };
+        y -= G.bandH;
+      }
+      g.page = pages.length - 1;
+      g.top = y;
+      y -= g.h;
+      page.items.push({ g: g, index: gi });
+    });
+    data.pages = pages;
   }
 
   function visIndex(data, iso) {
@@ -421,58 +534,89 @@ window.GanttPDF = (function () {
     return data.prefix[d];
   }
   function xAt(data, iso) {
-    return COL.timeline + visIndex(data, iso) * data.colW;
+    return data.L.timeline + visIndex(data, iso) * data.colW;
   }
   function visibleSpan(data, a, b) {
     if (diffDays(a, b) < 0) return 0;
     return visIndex(data, addDays(b, 1)) - visIndex(data, a);
   }
+  /* Gruppi di giorni visibili consecutivi con la stessa chiave (mese o settimana). */
+  function daySegments(data, keyOf) {
+    var out = [], last = null;
+    data.visibleDays.forEach(function (iso, i) {
+      var key = keyOf(iso);
+      if (!last || last.key !== key) { last = { key: key, iso: iso, i: i, n: 0 }; out.push(last); }
+      last.n++;
+    });
+    return out;
+  }
+
+  /* Numeri di settimana (CW) sopra ai giorni. */
+  function drawWeeks(ops, data, weeks) {
+    var tlX = data.L.timeline, h = G.weekTop - G.weekBottom;
+    weeks.forEach(function (seg, k) {
+      var x = tlX + seg.i * data.colW, w = seg.n * data.colW;
+      opsRect(ops, x, G.weekBottom, w, h, k % 2 ? [0.965, 0.972, 0.988] : [0.91, 0.93, 0.965]);
+      var no = isoWeek(seg.iso).week;
+      var label = 'CW' + no;
+      var size = Math.min(6.5, (w - 1) / estWidth(label, 1, true));
+      if (size < 3.6) {
+        label = String(no);
+        size = Math.min(5.5, (w - 0.6) / estWidth(label, 1, true));
+        if (size < 3) return;
+      }
+      opsText(ops, x + w / 2, G.weekBottom + (h - size * 0.72) / 2, label, size, { bold: true, align: 'center', color: [0.24, 0.29, 0.4] });
+    });
+  }
 
   /* Righello dei giorni sopra il calendario: numero + giorno abbreviato.
      Con colonne strette le etichette vengono ruotate di 90°. */
-  function drawDayRuler(ops, data, tlX, colW) {
-    var horizontal = colW >= 12;
+  function drawDayRuler(ops, data) {
+    var colW = data.colW;
+    var horizontal = colW >= 11;
     var step = colW >= 3.1 ? 1 : 7;
-    var rotSize = Math.min(6, Math.max(2.8, colW * 0.95));
+    var rotSize = step > 1 ? 4.5 : Math.min(6, Math.max(2.8, colW * 0.95));
     data.visibleDays.forEach(function (iso, i) {
       var dd = parseISO(iso);
       var wd = dd.getUTCDay();
-      if (step > 1 && wd !== 1 && dd.getUTCDate() !== 1) return;
+      if (step > 1 && wd !== 1) return;
       var hol = !!holidayNameFor(iso, data.custom);
       var color = hol ? [0.78, 0.15, 0.2]
-        : ((wd === 0 || wd === 6) ? [0.82, 0.47, 0.2] : [0.4, 0.45, 0.55]);
-      var cx = tlX + (i + 0.5) * colW;
+        : ((wd === 0 || wd === 6) ? [0.82, 0.47, 0.2] : [0.3, 0.35, 0.45]);
+      var cx = data.L.timeline + (i + 0.5) * colW;
       if (horizontal) {
-        opsText(ops, cx, 505, String(dd.getUTCDate()), 5.6, { color: color, align: 'center', bold: true });
-        opsText(ops, cx, 496.5, WD_SHORT[wd], 4.6, { color: color, align: 'center' });
+        opsText(ops, cx, 504.5, String(dd.getUTCDate()), 6.5, { color: color, align: 'center', bold: true });
+        opsText(ops, cx, 496, WD_SHORT[wd], 5, { color: color, align: 'center' });
       } else {
-        opsTextRot(ops, cx + rotSize * 0.34, 491, dd.getUTCDate() + ' ' + WD_SHORT[wd], rotSize, color);
+        /* un'etichetta a settimana: accanto alla linea del lunedì, non sopra */
+        var tx = step > 1 ? data.L.timeline + i * colW + rotSize : cx + rotSize * 0.34;
+        if (tx > data.L.right) return;
+        opsTextRot(ops, tx, G.rulerBottom + 1, dd.getUTCDate() + ' ' + WD_SHORT[wd], rotSize, color);
       }
     });
   }
 
   function renderPage(data, pageIndex, pageCount) {
     var ops = [];
-    var rows = data.pages[pageIndex] || [];
+    var page = data.pages[pageIndex];
+    var items = page.items;
     var project = data.project || {};
     var groups = data.groups;
     var colW = data.colW;
-    var tlX = COL.timeline;
-    var monthNames = MONTHS_SHORT;
-    var pageStart = pageIndex * ROWS_PER_PAGE;
-    function rowTop(rowIndex) { return ROWS_TOP - (rowIndex - pageStart + 1) * ROW_H; }
+    var L = data.L;
+    var tlX = L.timeline;
     function nodeCenterY(p) {
-      var each = ROW_H / p.count;
-      return rowTop(p.row) + ROW_H - (p.track + 0.5) * each;
+      var g = groups[p.row];
+      return g.top - (p.track + 0.5) * (g.h / p.count);
     }
 
     /* sfondo zebrato */
-    rows.forEach(function (t, i) {
-      if (i % 2 === 1) opsRect(ops, M, ROWS_TOP - (i + 1) * ROW_H, PAGE_W - M * 2, ROW_H, [0.965, 0.972, 0.988]);
+    items.forEach(function (it, i) {
+      if (i % 2 === 1) opsRect(ops, G.m, it.g.top - it.g.h, L.right - G.m, it.g.h, [0.965, 0.972, 0.988]);
     });
 
     /* intestazione */
-    opsText(ops, M, 558, fit(project.name || 'Untitled project', PAGE_W - M * 2 - 150, 18, true), 18, { bold: true });
+    opsText(ops, G.m, 565, fit(project.name || 'Untitled project', L.right - G.m, 17, true), 17, { bold: true });
     var firstVisible = data.visibleDays.length ? data.visibleDays[0] : data.start;
     var lastVisible = data.visibleDays.length ? data.visibleDays[data.visibleDays.length - 1] : data.end;
     var meta = data.taskCount + (data.taskCount === 1 ? ' task' : ' tasks') +
@@ -483,68 +627,87 @@ window.GanttPDF = (function () {
       '  ·  ' + data.days + ' days' +
       (data.hiddenCount ? '  ·  ' + data.hiddenCount + ' hidden days' : '') +
       (groups.length ? '  ·  generated ' + fmtNum(todayISO()) : '');
-    opsText(ops, M, 541, fit(meta, PAGE_W - M * 2, 8, false), 8, { color: MUTED });
-    opsLine(ops, M, 530, PAGE_W - M, 530, 1, [0.88, 0.9, 0.94]);
+    opsText(ops, G.m, 551, fit(meta, L.right - G.m, 8, false), 8, { color: MUTED });
+    opsLine(ops, G.m, 543, L.right, 543, 1, [0.88, 0.9, 0.94]);
 
     /* intestazione tabella */
-    opsText(ops, COL.no, 519, '#', 6.5, { bold: true, color: MUTED });
-    opsText(ops, COL.name, 519, 'ACTIVITY / PERSON', 6.5, { bold: true, color: MUTED });
-    opsText(ops, COL.durRight, 519, 'DAYS', 6.5, { bold: true, color: MUTED, align: 'right' });
-    opsText(ops, COL.start, 519, 'START', 6.5, { bold: true, color: MUTED });
-    opsText(ops, COL.end, 519, 'END', 6.5, { bold: true, color: MUTED });
-    opsText(ops, COL.after, 519, 'LINK', 6.5, { bold: true, color: MUTED, align: 'right' });
-
-    /* mesi (solo giorni visibili) */
-    var monthSegments = [];
-    var lastSeg = null;
-    data.visibleDays.forEach(function (iso, idx) {
-      var dd = parseISO(iso);
-      if (!lastSeg || lastSeg.m !== dd.getUTCMonth() || lastSeg.y !== dd.getUTCFullYear()) {
-        lastSeg = { x: idx * colW, w: 0, m: dd.getUTCMonth(), y: dd.getUTCFullYear() };
-        monthSegments.push(lastSeg);
-      }
-      lastSeg.w += colW;
-    });
-    monthSegments.forEach(function (seg) {
-      if (seg.w >= 26) {
-        opsText(ops, tlX + seg.x + 3, 519, monthNames[seg.m] + ' ' + String(seg.y).slice(2), 6.5, { bold: true, color: [0.28, 0.33, 0.42] });
-      }
-    });
-    drawDayRuler(ops, data, tlX, colW);
-    opsLine(ops, M, 489, PAGE_W - M, 489, 1, [0.78, 0.82, 0.89]);
-    opsLine(ops, tlX - 10, 489, tlX - 10, ROWS_BOTTOM, 0.8, [0.88, 0.9, 0.94]);
+    var onlyPeople = items.length && items[0].g.kind === 'person';
+    opsText(ops, L.name, 495, onlyPeople ? 'PERSON' : 'ACTIVITY', 6, { bold: true, color: MUTED });
+    opsText(ops, L.durRight, 495, 'DAYS', 6, { bold: true, color: MUTED, align: 'right' });
+    opsText(ops, L.start, 495, 'START', 6, { bold: true, color: MUTED });
+    opsText(ops, L.end, 495, 'END', 6, { bold: true, color: MUTED });
 
     /* weekend e festivi */
-    for (var i = 0; i < data.visibleDays.length; i++) {
-      var iso = data.visibleDays[i];
+    data.visibleDays.forEach(function (iso, i) {
       var wd = parseISO(iso).getUTCDay();
       var hol = holidayNameFor(iso, data.custom);
-      if (!hol && wd !== 0 && wd !== 6) continue;
-      var w = Math.max(0.9, colW);
-      opsRect(ops, tlX + i * colW, ROWS_BOTTOM, w, ROWS_TOP - ROWS_BOTTOM, hol ? HOLIDAY_FILL : WEEKEND_FILL);
-    }
-
-    /* linee mesi */
-    monthSegments.forEach(function (seg, i) {
-      if (i === 0) return;
-      opsLine(ops, tlX + seg.x, ROWS_BOTTOM, tlX + seg.x, ROWS_TOP, 0.6, [0.9, 0.92, 0.95]);
+      if (!hol && wd !== 0 && wd !== 6) return;
+      opsRect(ops, tlX + i * colW, G.rowsBottom, colW, G.weekBottom - G.rowsBottom, hol ? HOLIDAY_FILL : WEEKEND_FILL);
     });
+
+    /* mesi, settimane e giorni (solo giorni visibili) */
+    var months = daySegments(data, function (iso) { return iso.slice(0, 7); });
+    var weeks = daySegments(data, function (iso) { var w = isoWeek(iso); return w.year + '-' + w.week; });
+    months.forEach(function (seg) {
+      var dd = parseISO(seg.iso);
+      var w = seg.n * colW;
+      var label = MONTHS[dd.getUTCMonth()] + ' ' + dd.getUTCFullYear();
+      if (estWidth(label, 7, true) > w - 5) label = MONTHS_SHORT[dd.getUTCMonth()] + ' ' + String(dd.getUTCFullYear()).slice(2);
+      if (estWidth(label, 7, true) <= w - 3) opsText(ops, tlX + seg.i * colW + 3, G.monthY, label, 7, { bold: true, color: [0.2, 0.25, 0.34] });
+    });
+    drawWeeks(ops, data, weeks);
+    drawDayRuler(ops, data);
+
+    /* griglia verticale: giorni sottili, settimane e mesi via via più marcati.
+       Con colonne strettissime (molti mesi) i giorni formerebbero un fondo grigio. */
+    if (colW >= 2.4) {
+      var dayLineW = Math.min(0.35, colW * 0.07);
+      for (var d = 1; d < data.visibleDays.length; d++) {
+        opsLine(ops, tlX + d * colW, G.rowsBottom, tlX + d * colW, G.weekBottom, dayLineW, GRID_DAY);
+      }
+    }
+    weeks.forEach(function (seg, k) {
+      if (k) opsLine(ops, tlX + seg.i * colW, G.rowsBottom, tlX + seg.i * colW, G.weekTop, 0.5, GRID_WEEK);
+    });
+    months.forEach(function (seg, k) {
+      if (!k) return;
+      /* interrotta nella fascia CW: una settimana può stare a cavallo di due mesi */
+      var x = tlX + seg.i * colW;
+      opsLine(ops, x, G.rowsBottom, x, G.weekBottom, 0.8, GRID_MONTH);
+      opsLine(ops, x, G.weekTop, x, 541, 0.8, GRID_MONTH);
+    });
+    opsLine(ops, L.right, G.rowsBottom, L.right, G.weekTop, 0.5, GRID_WEEK);
+
+    /* righe orizzontali leggere tra le attività */
+    items.forEach(function (it) {
+      opsLine(ops, G.m, it.g.top - it.g.h, L.right, it.g.top - it.g.h, 0.3, GRID_DAY);
+    });
+    opsLine(ops, G.m, G.rowsTop, L.right, G.rowsTop, 1, [0.6, 0.65, 0.72]);
+    opsLine(ops, tlX, G.rowsBottom, tlX, G.weekTop, 0.8, GRID_WEEK);
+
+    /* limite netto tra attività e persone */
+    if (page.band) {
+      var by = page.band.top;
+      opsRect(ops, G.m, by - G.bandH, L.right - G.m, G.bandH, [0.88, 0.9, 0.94]);
+      opsLine(ops, G.m, by, L.right, by, 2, SECTION_LINE);
+      opsText(ops, L.name, by - 8.2, 'PEOPLE' + (page.band.first ? '' : ' (continued)'), 6.5, { bold: true, color: SECTION_LINE });
+    }
 
     /* oggi */
     var ti = data.visibleDays.indexOf(todayISO());
     if (ti >= 0) {
-      opsLine(ops, tlX + (ti + 0.5) * colW, ROWS_BOTTOM, tlX + (ti + 0.5) * colW, ROWS_TOP, 1, TODAY, '2 2');
+      opsLine(ops, tlX + (ti + 0.5) * colW, G.rowsBottom, tlX + (ti + 0.5) * colW, G.rowsTop, 1, TODAY, '2 2');
     }
 
     /* collegamenti (tra singoli periodi, anche sulla stessa riga) */
-    rows.forEach(function (g, i) {
-      g.nodes.forEach(function (t) {
+    items.forEach(function (it) {
+      it.g.nodes.forEach(function (t) {
         if (!t.predecessorId) return;
         var tp = data.nodePos[t.id];
         var pp = data.nodePos[t.predecessorId];
         if (!tp || !pp) return;
-        if (pp.row < pageStart || pp.row >= pageStart + rows.length) return;
-        var pred = data.groups[pp.row].nodes[pp.slot];
+        if (groups[pp.row].page !== pageIndex) return;
+        var pred = groups[pp.row].nodes[pp.slot];
         var pStartX = xAt(data, pred.start);
         var pEndX = xAt(data, addDays(pred.end, 1));
         var tStartX = xAt(data, t.start);
@@ -557,65 +720,78 @@ window.GanttPDF = (function () {
         var mid, path;
         if (x2 - x1 >= 4) {
           mid = x1 + Math.min(8, (x2 - x1) / 2);
-          path = num(x1) + ' ' + num(y1) + ' m ' + num(mid) + ' ' + num(y1) + ' l ' +
-            num(mid) + ' ' + num(y2) + ' l ' + num(x2 - 2) + ' ' + num(y2) + ' l';
         } else {
           mid = Math.max(tlX + 1, Math.min(x1, x2) - 6);
-          path = num(x1) + ' ' + num(y1) + ' m ' + num(mid) + ' ' + num(y1) + ' l ' +
-            num(mid) + ' ' + num(y2) + ' l ' + num(x2 - 2) + ' ' + num(y2) + ' l';
         }
+        path = num(x1) + ' ' + num(y1) + ' m ' + num(mid) + ' ' + num(y1) + ' l ' +
+          num(mid) + ' ' + num(y2) + ' l ' + num(x2 - 2) + ' ' + num(y2) + ' l';
         ops.push('q 0.45 0.5 0.6 RG 0.7 w ' + dash + path + ' S Q');
         ops.push('q 0.45 0.5 0.6 rg ' + num(x2) + ' ' + num(y2) + ' m ' + num(x2 - 4) + ' ' + num(y2 + 1.8) + ' l ' +
           num(x2 - 4) + ' ' + num(y2 - 1.8) + ' l f Q');
       });
     });
 
-    /* righe: una riga per attività/persona, con tutti i periodi sulla stessa riga */
-    rows.forEach(function (g, i) {
-      var top = rowTop(pageStart + i);
-      var cy = top + ROW_H / 2;
-      var primary = g.nodes[0];
+    /* righe: barre di tutti i periodi sulla stessa riga, date di ogni periodo incolonnate */
+    items.forEach(function (it) {
+      var g = it.g;
       var ink = g.done ? DONE_INK : INK;
-      if (g.done) opsCheck(ops, COL.name - 10, cy - 2.4, DONE_CHECK);
-      opsText(ops, COL.no, cy - 2.2, g.no, 6.5, { color: [0.6, 0.66, 0.75] });
-      var label = (g.kind === 'person' ? '(P) ' : '') + g.name +
-        (g.nodes.length > 1 ? '  [' + g.nodes.length + ' periods]' : '');
-      opsText(ops, COL.name, cy - 2.4, fit(label, COL.nameW, 7.5, false), 7.5, { bold: g.kind === 'person', color: ink });
-      opsText(ops, COL.durRight, cy - 2.4, String(primary.duration), 7.5, { align: 'right', color: ink });
-      opsText(ops, COL.start, cy - 2.4, fmtNumShort(primary.start), 7, { color: ink });
-      opsText(ops, COL.end, cy - 2.4, fmtNumShort(primary.end), 7, { color: ink });
-      var pp = primary.predecessorId ? data.nodePos[primary.predecessorId] : undefined;
-      if (pp) opsText(ops, COL.after, cy - 2.4, (LINK_LABEL[primary.link] || 'after') + ' ' + data.groups[pp.row].no, 7, { color: g.done ? DONE_INK : MUTED, align: 'right' });
+      var person = g.kind === 'person';
+      var cy = g.top - g.h / 2;
+      function lineY(k, count) { return cy + ((count - 1) / 2 - k) * g.lineH; }
+      var nameX = L.name;
+      if (g.done) {
+        opsCheck(ops, nameX, lineY(0, g.nameLines.length) - 2.4, DONE_CHECK);
+        nameX += G.checkW;
+      }
+      g.nameLines.forEach(function (s, k) {
+        opsText(ops, nameX, lineY(k, g.nameLines.length) - 2.4, s, G.nameSize, { bold: person, color: ink });
+      });
+      var dateSize = Math.min(G.dateSize, g.lineH * 0.9);
+      g.sorted.forEach(function (n, k) {
+        var ly = lineY(k, g.sorted.length) - 2.3;
+        opsText(ops, L.durRight, ly, String(n.duration), dateSize, { align: 'right', color: ink });
+        opsText(ops, L.start, ly, n.startLabel, dateSize, { color: ink });
+        opsText(ops, L.end, ly, n.endLabel, dateSize, { color: ink });
+      });
 
-      var each = ROW_H / g.trackCount;
+      var each = g.h / g.trackCount;
       var barH = Math.max(2.6, Math.min(9, each - 1.4));
       var c = hexRgb(g.color);
       var stroke = darker(c);
       if (g.done) { c = fade(c); stroke = fade(stroke); }
       g.nodes.forEach(function (t) {
-        var y = top + ROW_H - (t.track + 0.5) * each;
-        var x = xAt(data, t.start);
+        var y = g.top - (t.track + 0.5) * each;
         var bw = Math.max(1.4, visibleSpan(data, t.start, t.end) * colW);
-        opsRect(ops, x, y - barH / 2, bw, barH, c, stroke);
+        opsRect(ops, xAt(data, t.start), y - barH / 2, bw, barH, c, stroke);
       });
-      if (g.done) opsStrike(ops, cy);
+      if (g.done) {
+        /* ogni riga di testo è barrata; nel grafico una sola linea al centro */
+        g.nameLines.forEach(function (s, k) {
+          var ny = lineY(k, g.nameLines.length);
+          opsLine(ops, L.name - 1, ny, L.name + L.nameW + 2, ny, 0.6, DONE_STRIKE);
+        });
+        g.sorted.forEach(function (n, k) {
+          var dy = lineY(k, g.sorted.length);
+          opsLine(ops, L.name + L.nameW + 2, dy, tlX - 2, dy, 0.6, DONE_STRIKE);
+        });
+        opsLine(ops, tlX, cy, L.right, cy, 0.6, DONE_STRIKE);
+      }
     });
 
     /* piè di pagina */
-    opsLine(ops, M, 36, PAGE_W - M, 36, 0.7, [0.9, 0.92, 0.95]);
-    opsText(ops, M, 23, fit('GanttCT by MG · ' + (project.name || 'Project'), 320, 7, false), 7, { color: MUTED });
+    opsLine(ops, G.m, 34, L.right, 34, 0.7, [0.9, 0.92, 0.95]);
+    opsText(ops, G.m, 23, fit('GanttCT by MG · ' + (project.name || 'Project'), 320, 7, false), 7, { color: MUTED });
     var legend = [
       { swatch: WEEKEND_FILL, stroke: [0.9, 0.78, 0.7], label: 'weekend' },
       { swatch: HOLIDAY_FILL, stroke: [0.9, 0.72, 0.72], label: 'holiday' }
     ];
     if (data.hiddenCount) legend.push({ swatch: [0.94, 0.95, 0.97], stroke: [0.82, 0.85, 0.9], label: 'hidden period' });
     if (data.doneCount) legend.push({ strike: true, label: 'completed' });
-    if (data.peopleCount) legend.push({ label: '(P) = person' });
-    if (data.slotCount) legend.push({ label: '[n periods] = several date ranges on one row' });
+    legend.push({ label: 'CW = calendar week (ISO)' });
     var pageLabel = 'Page ' + (pageIndex + 1) + ' of ' + pageCount;
-    opsLegend(ops, legend, 372, PAGE_W - M - estWidth(pageLabel, 7, false) - 10);
-    opsText(ops, PAGE_W - M, 23, pageLabel, 7, { color: MUTED, align: 'right' });
-    if (!data.groups.length) {
+    opsLegend(ops, legend, 372, L.right - estWidth(pageLabel, 7, false) - 10);
+    opsText(ops, L.right, 23, pageLabel, 7, { color: MUTED, align: 'right' });
+    if (!groups.length) {
       opsText(ops, PAGE_W / 2, 300, 'No activities or people in this project', 12, { color: MUTED, align: 'center' });
     }
     return ops.join('\n') + '\n';
